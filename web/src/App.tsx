@@ -52,6 +52,11 @@ function useOnline(): boolean {
   return online;
 }
 
+function cityCentre(id: string): LatLng {
+  const c = getCity(id);
+  return { lat: c.center[1], lng: c.center[0] };
+}
+
 /**
  * The name shown for a place: its own name when it was picked from search
  * (passed through `known`), otherwise the nearest address or stop.
@@ -81,15 +86,13 @@ function usePlaceLabel(place: LatLng | null, known: { current: string | null }):
 export default function App() {
   const initial = useMemo(readUrlState, []);
   const [cityId, setCityId] = useState(initial.cityId);
-  // A first visit opens on the city centre with the shading already showing,
-  // so the map explains itself before anything is touched. A shared link keeps
-  // its own starting point.
-  const [origin, setOrigin] = useState<LatLng | null>(() => {
-    if (initial.origin) return initial.origin;
-    if (new URLSearchParams(window.location.search).has("t")) return null;
-    const c = getCity(initial.cityId);
-    return { lat: c.center[1], lng: c.center[0] };
-  });
+  // Opening without a starting point (a first visit, or a link to just a
+  // city) starts on the city centre with the shading already showing, so the
+  // map explains itself before anything is touched. A shared link keeps its
+  // own starting point.
+  const [origin, setOrigin] = useState<LatLng | null>(
+    () => initial.origin ?? cityCentre(initial.cityId)
+  );
   const [minutes, setMinutes] = useState(initial.minutes);
   const [walkSpeed, setWalkSpeed] = useState<WalkSpeedId>(initial.walkSpeed);
   const [travelType, setTravelType] = useState<TravelTypeId>(initial.travelType);
@@ -350,11 +353,12 @@ export default function App() {
     );
   }, [pickAndFocus]);
 
-  // Deliberate switch via the dropdown: clear the origin and fly the map over.
+  // Deliberate switch via the dropdown: start again from the new city's
+  // centre, as on a first visit, and fly the map over.
   const [flyToken, setFlyToken] = useState(0);
   const switchCity = useCallback((id: string) => {
     setCityId(id);
-    setOrigin(null); // old places are meaningless in the new city
+    setOrigin(cityCentre(id)); // old places are meaningless in the new city
     setError(null);
     endCompare();
     setFlyToken((t) => t + 1);

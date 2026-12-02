@@ -166,10 +166,28 @@ export default function MapView({
 
   // The panel (desktop) or sheet (phone) covers part of the map; padding
   // makes centring and flying aim at the part you can see.
+  //
+  // setPadding is a camera jump, so it stops any glide in progress. On phones
+  // the sheet changes height whenever its text does (a new place, a result
+  // arriving), which used to stop the camera dead right after picking a place
+  // or switching city. So while the camera is moving the new padding waits,
+  // then eases in once the glide has landed.
+  const paddingRef = useRef(padding);
+  paddingRef.current = padding;
   const padKey = `${padding.top},${padding.right},${padding.bottom},${padding.left}`;
   useEffect(() => {
-    mapRef.current?.setPadding(padding);
-  }, [padKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    const map = mapRef.current;
+    if (!map) return;
+    if (!map.isMoving()) {
+      map.setPadding(paddingRef.current);
+      return;
+    }
+    const apply = () => map.easeTo({ padding: paddingRef.current, duration: 250 });
+    map.once("moveend", apply);
+    return () => {
+      map.off("moveend", apply);
+    };
+  }, [padKey]);
 
   // Glide to a newly chosen place. Short hops slide across; longer ones become
   // a short flight that zooms out on the way, so you can see where you're
