@@ -3,7 +3,7 @@ import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { LatLng } from "../lib/types";
 import type { City } from "../lib/cities";
-import { mapStyleUrl, type Theme } from "../lib/theme";
+import { BAND_COLOURS, BAND_OPACITY, ONLY_WASH, mapStyleUrl, type Theme } from "../lib/theme";
 import { PLACES_SOURCE_ID, placeIcons, placesLayers } from "../lib/places";
 import { TRANSIT_SOURCE_ID, transitLayers } from "../lib/transit";
 import { modeIcons } from "../lib/icons";
@@ -14,19 +14,34 @@ interface Props {
   /** increments only on a deliberate city switch (dropdown) -> fly the camera */
   flyToken: number;
   origin: LatLng | null;
-  isochrone: GeoJSON.Feature<GeoJSON.MultiPolygon> | null;
+  /** the second place, when comparing two */
+  origin2: LatLng | null;
+  /**
+   * Bumped when a place is chosen from search or your location, so the camera
+   * glides there. A tap on the map doesn't bump it: the pin is already where
+   * you are looking.
+   */
+  focusToken: number;
+  /** room taken by the panel or sheet, so the map centres in what's left */
+  padding: { top: number; bottom: number; left: number; right: number };
+  /**
+   * time bands (with a palette `rank`), one `edge` outline and, when
+   * comparing, an `only` wash; see isochroneAt
+   */
+  isochrone: GeoJSON.FeatureCollection<GeoJSON.MultiPolygon> | null;
   places: GeoJSON.FeatureCollection<GeoJSON.Point> | null;
   transit: GeoJSON.FeatureCollection | null;
   onPickOrigin: (p: LatLng) => void;
 }
-
-const ISO_COLOR = "#0f9488";
 
 export default function MapView({
   city,
   theme,
   flyToken,
   origin,
+  origin2,
+  focusToken,
+  padding,
   isochrone,
   places,
   transit,
@@ -35,6 +50,7 @@ export default function MapView({
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
+  const marker2Ref = useRef<maplibregl.Marker | null>(null);
   const onPickRef = useRef(onPickOrigin);
   onPickRef.current = onPickOrigin;
   const isochroneRef = useRef(isochrone);
@@ -54,12 +70,39 @@ export default function MapView({
     const map = new maplibregl.Map({
       container: containerRef.current!,
       style: mapStyleUrl(theme),
-      center: city.center,
+      // Open on the starting point when there is one (a shared link, say).
+      center: origin ? [origin.lng, origin.lat] : city.center,
       zoom: city.zoom,
       minZoom: 4,
       maxZoom: 18,
+      // A travel-time map reads best north-up, so rotating is switched off.
+      dragRotate: false,
+      pitchWithRotate: false,
+      touchPitch: false,
+      // The full credits are in the panel; the map keeps the small (i).
+      attributionControl: { compact: true },
     });
-    map.addControl(new maplibregl.NavigationControl(), "top-right");
+    map.setPadding(padding);
+    // A shared link comparing two places opens with both in view.
+    if (origin && origin2) {
+      map.fitBounds(
+        new maplibregl.LngLatBounds([origin.lng, origin.lat], [origin.lng, origin.lat]).extend([
+          origin2.lng,
+          origin2.lat,
+        ]),
+        { padding: 90, maxZoom: 13, duration: 0 }
+      );
+    }
+    // The compact credits start expanded and only fold on the first drag. On a
+    // phone that is a banner over the map, so fold them once the map has
+    // settled ("idle", since the credits only fill in as the tiles arrive).
+    map.once("idle", () => {
+      containerRef.current
+        ?.querySelector(".maplibregl-ctrl-attrib")
+        ?.classList.remove("maplibregl-compact-show");
+    });
+    map.touchZoomRotate.disableRotation();
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     const geolocate = new maplibregl.GeolocateControl({
       positionOptions: { enableHighAccuracy: true },
     });
@@ -76,6 +119,8 @@ export default function MapView({
       // styledata also fires for sprite loads and for our own mutations, and
       // refilling on each one re-posted the whole network to the worker for
       // nothing. Ordinary data changes are handled by the effects below.
+      // Tinted first, so the water mask cloned in ensureLayers gets the tint.
+      tintBasemap(map, themeRef.current);
       if (!ensureLayers(map, themeRef.current, builtForRef)) return;
       setIsochroneData(map, isochroneRef.current);
       setPlacesData(map, placesRef.current);
@@ -87,6 +132,8 @@ export default function MapView({
       // remount (React StrictMode) recreates it on the new map
       markerRef.current?.remove();
       markerRef.current = null;
+      marker2Ref.current?.remove();
+      marker2Ref.current = null;
       map.remove();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,6 +164,37 @@ export default function MapView({
     mapRef.current?.flyTo({ center: city.center, zoom: city.zoom, duration: 1500 });
   }, [flyToken]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The panel (desktop) or sheet (phone) covers part of the map; padding
+  // makes centring and flying aim at the part you can see.
+  const padKey = `${padding.top},${padding.right},${padding.bottom},${padding.left}`;
+  useEffect(() => {
+    mapRef.current?.setPadding(padding);
+  }, [padKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Glide to a newly chosen place. Short hops slide across; longer ones become
+  // a short flight that zooms out on the way, so you can see where you're
+  // going. Duration grows a little with distance. With two places, the
+  // camera fits both.
+  const lastFocus = useRef(focusToken);
+  useEffect(() => {
+    if (lastFocus.current === focusToken) return;
+    lastFocus.current = focusToken;
+    const map = mapRef.current;
+    if (!map || !origin) return;
+    if (origin2) {
+      const bounds = new maplibregl.LngLatBounds([origin.lng, origin.lat], [origin.lng, origin.lat]);
+      bounds.extend([origin2.lng, origin2.lat]);
+      map.fitBounds(bounds, { padding: 90, maxZoom: 13, duration: 1000 });
+      return;
+    }
+    const to = new maplibregl.LngLat(origin.lng, origin.lat);
+    const km = map.getCenter().distanceTo(to) / 1000;
+    const duration = 650 + Math.min(550, km * 25);
+    const zoom = Math.max(map.getZoom(), 10.5);
+    if (km <= 5) map.easeTo({ center: to, zoom, duration });
+    else map.flyTo({ center: to, zoom, duration, curve: 1.2 });
+  }, [focusToken]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -135,26 +213,46 @@ export default function MapView({
     setSourceData(map, TRANSIT_SOURCE_ID, transit);
   }, [transit]);
 
+  // Pins. Numbered only when comparing, so a single place keeps the plain dot.
+  const numbered = !!origin2;
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (origin) {
-      if (!markerRef.current) {
-        const el = document.createElement("div");
-        el.className = "origin-marker";
-        markerRef.current = new maplibregl.Marker({ element: el, anchor: "center" })
-          .setLngLat([origin.lng, origin.lat])
-          .addTo(map);
-      } else {
-        markerRef.current.setLngLat([origin.lng, origin.lat]);
-      }
-    } else if (markerRef.current) {
-      markerRef.current.remove();
-      markerRef.current = null;
-    }
-  }, [origin]);
+    syncMarker(map, markerRef, origin, numbered ? 1 : null);
+  }, [origin, numbered]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    syncMarker(map, marker2Ref, origin2, 2);
+  }, [origin2]);
 
   return <div ref={containerRef} style={{ position: "absolute", inset: 0 }} />;
+}
+
+/** Adds, moves, restyles or removes one place's pin. */
+function syncMarker(
+  map: maplibregl.Map,
+  ref: { current: maplibregl.Marker | null },
+  at: LatLng | null,
+  pin: 1 | 2 | null
+) {
+  if (!at) {
+    ref.current?.remove();
+    ref.current = null;
+    return;
+  }
+  if (!ref.current) {
+    const el = document.createElement("div");
+    ref.current = new maplibregl.Marker({ element: el, anchor: "center" })
+      .setLngLat([at.lng, at.lat])
+      .addTo(map);
+  } else {
+    ref.current.setLngLat([at.lng, at.lat]);
+  }
+  const el = ref.current.getElement();
+  el.className = `origin-marker${pin ? ` numbered pin-${pin}` : ""}`;
+  el.textContent = pin ? String(pin) : "";
 }
 
 // Everything we add to the basemap, innermost last, so they can be torn down in
@@ -167,8 +265,10 @@ const OUR_LAYERS = [
   "isochrone-water-mask",
   "isochrone-edge",
   "isochrone-fill",
+  "isochrone-only",
 ];
 const OUR_SOURCES = [PLACES_SOURCE_ID, TRANSIT_SOURCE_ID, "isochrone"];
+let building = false;
 
 /**
  * Idempotently (re)create our sources and layers on the current style.
@@ -186,6 +286,12 @@ function ensureLayers(
   builtFor: { current: Theme | null }
 ): boolean {
   if (map.getSource("isochrone") && builtFor.current === theme) return false;
+  // addImage below fires styledata synchronously, which calls back in here
+  // half way through a build. The nested call then rebuilt everything and the
+  // outer one failed on sources that already existed, logging a warning on
+  // every load. One build at a time.
+  if (building) return false;
+  building = true;
   try {
     for (const id of OUR_LAYERS) if (map.getLayer(id)) map.removeLayer(id);
     for (const id of OUR_SOURCES) if (map.getSource(id)) map.removeSource(id);
@@ -204,27 +310,55 @@ function ensureLayers(
     const waterLayer = layers.find(
       (l) => l.type === "fill" && (l.id === "water" || l.id.startsWith("water"))
     );
-    // First non-area layer (in OpenFreeMap styles this is "waterway"):
-    // everything before it is background/land fills, everything after is
-    // roads, buildings, and labels, which should stay on top.
-    const beforeId = layers.find(
-      (l) => l.id === "waterway" || l.id === "building" || l.type === "line"
-    )?.id;
+    // Directly above the buildings, below roads and labels. Buildings are
+    // solid fills, so shading drawn under them only showed through gaps once
+    // they appear (zoom 12+): in light mode the bands broke up into the shapes
+    // of courtyards. Above them, a building takes the band's colour like the
+    // ground around it. Without a building layer, fall back to the first
+    // non-area layer, which is where the land fills end.
+    const buildingAt = layers.findIndex((l) => l.id === "building");
+    const beforeId =
+      buildingAt >= 0
+        ? layers[buildingAt + 1]?.id
+        : layers.find((l) => l.id === "waterway" || l.type === "line")?.id;
 
-    // Fill with a hairline edge, plus a soft blurred border underneath the
-    // water mask. A crisp outline would end abruptly wherever water cuts the
-    // shape; the blurred line has no hard core, so its ends fade out at
-    // shorelines instead of snapping off, while still giving the shape
-    // definition on land.
+    // The time bands are rings that don't overlap, each in its own colour
+    // from the palette. A soft blurred border around the whole area sits
+    // underneath the water mask. A crisp outline would end abruptly wherever
+    // water cuts the shape; the blurred line has no hard core, so its ends
+    // fade out at shorelines instead of snapping off, while still giving the
+    // shape definition on land.
+    const [c0, c1, c2, c3] = BAND_COLOURS[theme];
+    // Comparing two places: a plain wash where only one of them is in reach.
+    map.addLayer(
+      {
+        id: "isochrone-only",
+        type: "fill",
+        source: "isochrone",
+        filter: ["==", ["get", "only"], true],
+        paint: { "fill-color": ONLY_WASH[theme] },
+      },
+      beforeId
+    );
     map.addLayer(
       {
         id: "isochrone-fill",
         type: "fill",
         source: "isochrone",
+        filter: ["all", ["!=", ["get", "edge"], true], ["!=", ["get", "only"], true]],
         paint: {
-          "fill-color": ISO_COLOR,
-          "fill-opacity": 0.3,
-          "fill-outline-color": ISO_COLOR,
+          "fill-color": ["match", ["get", "rank"], 0, c0, 1, c1, 2, c2, c3],
+          // Lighter once streets and buildings show, so the detail under the
+          // shading stays readable; the colours still tell the bands apart.
+          "fill-opacity": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            12,
+            BAND_OPACITY[theme],
+            16,
+            BAND_OPACITY[theme] * 0.65,
+          ],
         },
       },
       beforeId
@@ -234,8 +368,9 @@ function ensureLayers(
         id: "isochrone-edge",
         type: "line",
         source: "isochrone",
+        filter: ["==", ["get", "edge"], true],
         paint: {
-          "line-color": ISO_COLOR,
+          "line-color": c3,
           "line-width": 3.5,
           "line-blur": 3,
           "line-opacity": 0.5,
@@ -293,12 +428,38 @@ function ensureLayers(
     // otherwise leave the map bare with nothing in the console to explain it.
     console.warn("ensureLayers failed, will retry on the next styledata", e);
     return false;
+  } finally {
+    building = false;
+  }
+}
+
+/**
+ * Light theme only: shift the basemap's warm greys to the cool blue-grey of the
+ * app's palette, so the map and the panel read as one thing. Idempotent, since
+ * it runs on every styledata event.
+ */
+const LIGHT_TINT: [layer: string, prop: string, colour: string][] = [
+  ["background", "background-color", "#EDF1F3"],
+  ["road_area_pier", "fill-color", "#EDF1F3"],
+  ["water", "fill-color", "#C9DCE6"],
+  ["park", "fill-color", "#DCE8DF"],
+  ["landcover_wood", "fill-color", "#DCE6DF"],
+  ["landuse_residential", "fill-color", "#E6EBED"],
+  ["building", "fill-color", "#E3E9EB"],
+];
+
+function tintBasemap(map: maplibregl.Map, theme: Theme) {
+  if (theme !== "light") return;
+  for (const [layer, prop, colour] of LIGHT_TINT) {
+    if (!map.getLayer(layer)) continue;
+    if (map.getPaintProperty(layer, prop) === colour) continue;
+    map.setPaintProperty(layer, prop, colour);
   }
 }
 
 function setIsochroneData(
   map: maplibregl.Map,
-  iso: GeoJSON.Feature<GeoJSON.MultiPolygon> | null
+  iso: GeoJSON.FeatureCollection<GeoJSON.MultiPolygon> | null
 ) {
   const src = map.getSource("isochrone") as maplibregl.GeoJSONSource | undefined;
   if (!src) return;

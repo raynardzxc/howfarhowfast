@@ -1,247 +1,511 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-body { font-family: system-ui, -apple-system, sans-serif; }
+body {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background: var(--land);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; }
 
+/* Fjord: a light, cool map with one calm teal family. Darker means closer. */
 :root {
-  --panel-bg: rgba(255, 255, 255, 0.96);
-  --panel-text: #1a1a1a;
-  --muted: #555;
-  --faint: #999;
-  --border: #ccc;
-  --border-soft: #eee;
-  --input-bg: #fff;
-  --hover-bg: #f0f6f5;
-  --accent: #0f766e;
-  --error: #b91c1c;
-  --shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+  --land: #edf1f3;
+  --panel: #ffffff;
+  --ink: #0f2a2a;
+  --ink-soft: #5e7474;
+  --chip: #e6eeee;
+  --chip-hover: #dce7e7;
+  --hairline: #dce5e5;
+  --accent: #0b6e6e;
+  --on-accent: #ffffff;
+  --accent-tint: rgba(11, 110, 110, 0.1);
+  --accent-line: rgba(11, 110, 110, 0.45);
+  --warn: #9a5b13;
+  --error: #b42318;
+  --notice-bg: rgba(15, 42, 42, 0.92);
+  --notice-accent: #9fdcd0;
+  --shadow: 0 8px 24px rgba(15, 42, 42, 0.1), 0 1px 4px rgba(15, 42, 42, 0.05);
+  --shadow-up: 0 -6px 30px rgba(15, 42, 42, 0.13);
 }
 :root[data-theme="dark"] {
-  --panel-bg: rgba(24, 26, 27, 0.94);
-  --panel-text: #e8e6e3;
-  --muted: #b0aca5;
-  --faint: #7d7a75;
-  --border: #4a4d4f;
-  --border-soft: #333;
-  --input-bg: #2a2c2e;
-  --hover-bg: #263533;
-  --accent: #2dd4bf;
-  --error: #f87171;
-  --shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+  --land: #0e1717;
+  --panel: #142221;
+  --ink: #e4efed;
+  --ink-soft: #93aaa7;
+  --chip: #1f302f;
+  --chip-hover: #283c3b;
+  --hairline: #2a3b3a;
+  --accent: #2bb3a3;
+  --on-accent: #06201e;
+  --accent-tint: rgba(43, 179, 163, 0.16);
+  --accent-line: rgba(43, 179, 163, 0.5);
+  --warn: #f2b45a;
+  --error: #f28b82;
+  --notice-bg: rgba(6, 16, 16, 0.94);
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.45), 0 1px 4px rgba(0, 0, 0, 0.3);
+  --shadow-up: 0 -6px 30px rgba(0, 0, 0, 0.5);
 }
 
-.controls {
+/* ---- Desktop panel: floats on the left, the map fills the rest ---- */
+.panel {
   position: absolute;
-  top: 12px;
-  left: 12px;
+  top: 16px;
+  left: 16px;
   z-index: 10;
-  width: 320px;
-  max-width: calc(100vw - 24px);
-  background: var(--panel-bg);
-  color: var(--panel-text);
-  border-radius: 12px;
+  width: 380px;
+  max-height: calc(100% - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hairline) transparent;
+  padding: 20px 22px 18px;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 22px;
   box-shadow: var(--shadow);
-  padding: 16px;
 }
-.header-row { display: flex; align-items: center; justify-content: space-between; }
-.controls h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
-.header-buttons { display: flex; gap: 6px; }
+
+.header-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wordmark { margin: 0; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+.header-buttons { display: flex; align-items: center; gap: 2px; margin-right: -6px; }
 .icon-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--input-bg);
-  color: var(--panel-text);
-  font-size: 14px;
-  line-height: 1;
-  cursor: pointer;
-}
-.icon-btn:hover { background: var(--hover-bg); }
-.tagline { margin: 4px 0 12px; font-size: 12.5px; color: var(--muted); }
-
-.search { position: relative; margin-bottom: 12px; }
-.search input {
-  width: 100%;
-  padding: 9px 10px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 14px;
-  background: var(--input-bg);
-  color: var(--panel-text);
-}
-.matches {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-  background: var(--input-bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  overflow: hidden;
-  box-shadow: var(--shadow);
-  z-index: 20;
-}
-.matches button {
-  display: block;
-  width: 100%;
-  padding: 8px 10px;
+  width: 36px;
+  height: 36px;
   border: 0;
+  border-radius: 10px;
   background: none;
-  text-align: left;
-  font-size: 13.5px;
+  color: var(--ink-soft);
   cursor: pointer;
-  color: var(--panel-text);
 }
-.matches button:hover { background: var(--hover-bg); }
-.matches .area { display: block; font-size: 11.5px; color: var(--faint); }
+.icon-btn:hover { background: var(--chip); color: var(--ink); }
+.tagline { margin: 2px 0 16px; font-size: 13px; color: var(--ink-soft); }
 
-.origin-chip {
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- Search ---- */
+.search { position: relative; }
+.search-field {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  margin: -4px 0 12px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: var(--hover-bg);
-  font-size: 12.5px;
-  color: var(--panel-text);
+  height: 48px;
+  padding: 0 6px 0 14px;
+  background: var(--chip);
+  border-radius: 12px;
 }
-.origin-chip span {
+.search-field:focus-within { box-shadow: inset 0 0 0 2px var(--accent-line); }
+.search.floating .search-field {
+  background: var(--panel);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+.search-icon { display: inline-flex; color: var(--ink-soft); flex: none; }
+/* Comparing: numbered badges match the pins, and the box whose pin a map tap
+   moves gets a quiet ring. */
+.searches { display: flex; flex-direction: column; gap: 8px; }
+.topbar { display: flex; flex-direction: column; gap: 8px; }
+.pin-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #0f2a2a;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+:root[data-theme="dark"] .pin-badge.pin-1 { background: #e4efed; color: #0f2a2a; }
+.pin-badge.pin-2 { background: #b5542f; color: #fff; }
+.search.active .search-field { box-shadow: inset 0 0 0 2px var(--accent-line); }
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.search input::placeholder { color: var(--ink-soft); opacity: 1; }
+.search input.shows-place::placeholder { color: var(--ink); }
+.field-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+.field-btn:hover { background: var(--chip-hover); color: var(--ink); }
+.search.floating .field-btn:hover { background: var(--chip); }
+
+.matches {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.matches button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.matches button:hover { background: var(--chip); }
+.match-icon { display: inline-flex; flex: none; color: var(--accent); }
+.match-text { display: flex; flex-direction: column; min-width: 0; }
+.match-name { font-size: 14px; font-weight: 600; }
+.match-area { font-size: 12px; color: var(--ink-soft); }
+.matches-busy { display: flex; justify-content: center; padding: 12px; }
+
+/* ---- Summary: what the map shows, in words ---- */
+.summary { margin-top: 20px; }
+.headline-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.headline {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.subline { margin: 2px 0 0; font-size: 14px; color: var(--ink-soft); }
+.from {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.origin-chip button {
-  flex: none;
-  width: 20px;
-  height: 20px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
 }
-.origin-chip button:hover { color: var(--error); }
-
+.legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.legend-item i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(15, 42, 42, 0.08);
+}
+.stats { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-soft); }
+.stats.warn { color: var(--warn); }
+.compare-hint { margin: 8px 0 0; font-size: 13px; font-weight: 600; color: var(--accent); }
 .link-btn {
-  display: block;
-  margin: -4px 0 12px;
-  padding: 0;
+  margin-top: 10px;
+  padding: 4px 0;
   border: 0;
   background: none;
   color: var(--accent);
-  font-size: 12.5px;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.field { display: block; margin-bottom: 12px; font-size: 13.5px; }
-.field > span { display: block; margin-bottom: 4px; color: var(--muted); }
-.field input[type="range"] { width: 100%; accent-color: var(--accent); }
-.field select {
-  width: 100%;
-  padding: 7px 30px 7px 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
   font-size: 13.5px;
-  background-color: var(--input-bg);
-  color: var(--panel-text);
-  /* custom chevron, pulled in from the edge */
-  appearance: none;
+  font-weight: 700;
+  cursor: pointer;
+}
+.link-btn:hover { text-decoration: underline; }
+
+/* ---- Settings ---- */
+.section-label {
+  margin: 22px 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+.hint { margin: 7px 2px 0; font-size: 12.5px; color: var(--ink-soft); }
+
+.slider-row { display: flex; align-items: center; gap: 12px; }
+.slider-value {
+  flex: none;
+  width: 86px;
+  white-space: nowrap;
+  text-align: right;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+input[type="range"] {
   -webkit-appearance: none;
-  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23888888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-}
-
-/* Each row doubles as the map legend, so there is no separate legend to keep in
-   sync: every row shows the pictogram that thing is drawn with on the map, in
-   the colour it is drawn in. */
-.toggles { display: flex; flex-direction: column; gap: 6px; }
-.toggle {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  color: var(--panel-text);
-  cursor: pointer;
-}
-.toggle input[type="checkbox"] {
-  flex: none;
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  flex: 1;
+  width: 100%;
+  height: 26px;
   margin: 0;
-  accent-color: var(--accent);
+  background: none;
   cursor: pointer;
 }
-/* One fixed-width slot per row holding the pictogram, so every label starts at
-   the same place. */
-.toggle .slot {
-  flex: none;
-  width: 19px;
-  height: 19px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--muted);
+input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--accent) var(--fill), var(--chip) var(--fill));
 }
-.place-counts { margin-top: 7px; font-size: 11.5px; color: var(--faint); }
-
-.status { min-height: 18px; font-size: 12.5px; color: var(--accent); }
-.status .error { color: var(--error); }
-.status .warn { color: #b45309; }
-:root[data-theme="dark"] .status .warn { color: #fbbf24; }
-
-.attribution {
-  margin-top: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 10.5px;
-  color: var(--faint);
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 3px solid var(--panel);
+  box-shadow: 0 1px 6px rgba(15, 42, 42, 0.3);
 }
-.attribution a { color: var(--muted); }
-
-.origin-marker {
+input[type="range"]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--chip); }
+input[type="range"]::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--accent); }
+input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
   border-radius: 50%;
   background: var(--accent);
-  border: 3px solid #fff;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4);
+  border: 3px solid var(--panel);
+  box-shadow: 0 1px 6px rgba(15, 42, 42, 0.3);
+}
+
+.pills { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+.pill {
+  height: 36px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--chip);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.pill:hover { background: var(--chip-hover); }
+.pill.on { background: var(--accent); color: var(--on-accent); }
+
+/* Segmented control: the highlight slides to the chosen option. */
+.segmented {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--n), 1fr);
+  height: 40px;
+  padding: 3px;
+  background: var(--chip);
+  border-radius: 12px;
+}
+.segmented-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--n));
+  transform: translateX(calc(var(--i) * 100%));
+  background: var(--accent);
+  border-radius: 9px;
+  box-shadow: 0 2px 8px rgba(11, 110, 110, 0.25);
+  transition: transform 0.26s cubic-bezier(0.33, 1, 0.68, 1);
+}
+.segmented button {
+  position: relative;
+  z-index: 1;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+.segmented button.on { color: var(--on-accent); }
+
+/* Overlay chips. Each shows the pictogram the thing is drawn with on the map,
+   in its map colour, so they double as the legend. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--chip);
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.chip:hover { background: var(--chip-hover); }
+.chip.on {
+  background: var(--accent-tint);
+  border-color: var(--accent-line);
+  color: var(--ink);
+  font-weight: 600;
+}
+.chip-icon { display: inline-flex; width: 19px; height: 19px; align-items: center; justify-content: center; }
+.chip:not(.on) .chip-icon { opacity: 0.55; }
+
+/* City picker, a small pill in the header row. */
+.city-select {
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 28px 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background-color: var(--chip);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%235e7474' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+.city-select:hover { background-color: var(--chip-hover); }
+
+/* Settings that don't apply right now (timetables when walking only). */
+.muted { opacity: 0.45; transition: opacity 0.2s; }
+.gap { height: 8px; }
+
+.attribution {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--hairline);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+.attribution a { color: var(--ink-soft); }
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  border: 2.2px solid var(--accent-tint);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- Messages over the map ---- */
+.notice {
+  position: absolute;
+  top: 16px;
+  left: 412px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(460px, calc(100vw - 472px));
+  padding: 8px 8px 8px 14px;
+  min-height: 44px;
+  background: var(--notice-bg);
+  color: #fff;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 500;
+}
+.notice svg { flex: none; color: var(--notice-accent); }
+.notice span { flex: 1; }
+.notice button {
+  flex: none;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--notice-accent);
+  font-weight: 700;
   cursor: pointer;
 }
-:root[data-theme="dark"] .origin-marker {
-  border-color: #1a1c1e;
-}
+.notice button:hover { background: rgba(255, 255, 255, 0.08); }
 
-.empty-hint {
-  position: absolute;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
-  background: rgba(17, 24, 39, 0.85);
+/* ---- Map bits ---- */
+.origin-marker {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #0f2a2a;
+  border: 3px solid #fff;
+  box-shadow: 0 3px 10px rgba(15, 42, 42, 0.35);
+  cursor: pointer;
+}
+.origin-marker.numbered {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
   color: #fff;
-  padding: 10px 16px;
-  border-radius: 999px;
-  font-size: 13.5px;
-  pointer-events: none;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+}
+.origin-marker.pin-2 { background: #b5542f; box-shadow: 0 3px 10px rgba(181, 84, 47, 0.4); }
+.origin-marker.numbered::after { display: none; }
+.origin-marker::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #9fdcd0;
 }
 
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group {
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+:root[data-theme="dark"] .maplibregl-ctrl-group { background: var(--panel); }
+:root[data-theme="dark"] .maplibregl-ctrl-group button + button { border-top-color: var(--hairline); }
+:root[data-theme="dark"] .maplibregl-ctrl-group .maplibregl-ctrl-icon {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+/* ---- About dialog ---- */
 .dialog-backdrop {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(15, 42, 42, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -249,64 +513,122 @@ body { font-family: system-ui, -apple-system, sans-serif; }
 }
 .dialog {
   position: relative;
-  width: 520px;
+  width: 540px;
   max-width: 100%;
   max-height: 85vh;
   overflow-y: auto;
-  background: var(--panel-bg);
-  color: var(--panel-text);
-  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 22px;
   box-shadow: var(--shadow);
-  padding: 24px 26px;
+  padding: 26px 28px;
 }
-.dialog h2 { margin: 0 0 8px; font-size: 22px; letter-spacing: -0.02em; }
-.dialog h3 { margin: 18px 0 6px; font-size: 14.5px; }
-.dialog p { margin: 0 0 6px; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
-.dialog a { color: var(--accent); }
-.dialog .fine-print { font-size: 11.5px; }
+.dialog h2 { margin: 0 0 10px; font-size: 24px; font-weight: 800; letter-spacing: -0.03em; }
+.dialog h3 { margin: 20px 0 6px; font-size: 15px; font-weight: 700; }
+.dialog p { margin: 0 0 6px; font-size: 14px; line-height: 1.6; color: var(--ink-soft); }
+.dialog a { color: var(--accent); font-weight: 600; }
+.dialog .fine-print { font-size: 12px; }
 .dialog-close {
   position: absolute;
-  top: 12px;
-  right: 14px;
-  width: 30px;
-  height: 30px;
+  top: 14px;
+  right: 16px;
+  width: 36px;
+  height: 36px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: none;
-  color: var(--muted);
+  color: var(--ink-soft);
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
 }
-.dialog-close:hover { background: var(--hover-bg); }
+.dialog-close:hover { background: var(--chip); color: var(--ink); }
 
-/* Mobile: keep the panel clear of the map's own top-right zoom/geolocate
-   buttons, let it scroll internally instead of running off a short screen,
-   and make tap targets big enough for a finger instead of a cursor. */
+/* ---- Phone: search floats at the top, settings in a pull-up sheet ---- */
+.topbar {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 14px;
+  right: 14px;
+  z-index: 20;
+}
+.sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 26px 26px 0 0;
+  box-shadow: var(--shadow-up);
+  padding-bottom: env(safe-area-inset-bottom);
+  transition: height 0.32s cubic-bezier(0.32, 0.72, 0, 1);
+}
+.sheet.dragging { transition: none; }
+.sheet-header {
+  flex: none;
+  padding: 0 20px 6px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.sheet-handle {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 22px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.sheet-handle::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 9px;
+  width: 38px;
+  height: 5px;
+  margin-left: -19px;
+  border-radius: 3px;
+  background: var(--hairline);
+}
+.sheet-header .summary { margin-top: 8px; }
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px 28px;
+  border-top: 1px solid var(--hairline);
+}
+.sheet-body .tagline { margin: 14px 0 0; }
+
 @media (max-width: 640px) {
-  .controls {
-    max-width: calc(100vw - 70px);
-    max-height: calc(100vh - 24px);
-    overflow-y: auto;
-    padding: 12px 14px;
+  .wordmark { font-size: 15px; }
+  .headline { font-size: 22px; }
+  .notice {
+    top: calc(72px + env(safe-area-inset-top));
+    left: 14px;
+    right: 14px;
+    max-width: none;
   }
-  .icon-btn {
-    width: 36px;
-    height: 36px;
-    font-size: 15px;
+  /* Map buttons sit below the search pill; pinch replaces the zoom buttons,
+     and the attribution moves where the sheet can't cover it. */
+  .maplibregl-ctrl-top-right { top: calc(62px + env(safe-area-inset-top)); }
+  body.comparing .maplibregl-ctrl-top-right,
+  body.comparing .maplibregl-ctrl-bottom-right { top: calc(118px + env(safe-area-inset-top)); }
+  body.comparing .notice { top: calc(128px + env(safe-area-inset-top)); }
+  .maplibregl-ctrl-top-right .maplibregl-ctrl-group:has(.maplibregl-ctrl-zoom-in) { display: none; }
+  .maplibregl-ctrl-bottom-right {
+    top: calc(62px + env(safe-area-inset-top));
+    bottom: auto;
+    left: 0;
+    right: auto;
   }
-  .origin-chip button {
-    width: 30px;
-    height: 30px;
-    font-size: 17px;
-  }
-  .toggles { gap: 10px; }
-  .toggle input[type="checkbox"] { width: 18px; height: 18px; }
-  .dialog {
-    padding: 20px 18px;
-  }
-  .dialog-close {
-    width: 36px;
-    height: 36px;
-  }
+  .chip { padding: 8px 13px 8px 9px; }
+  .dialog { padding: 22px 18px; }
 }

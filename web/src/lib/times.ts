@@ -15,11 +15,18 @@ import type { TravelTypeId } from "./types";
 export function representativeDeparture(
   travelType: TravelTypeId,
   tz: string,
+  arriving = false,
   now = new Date()
 ): string {
   const targetDow = travelType === "weekend" ? 0 : 2; // Sun=0, Tue=2
+  // Arriving at rush hour means arriving by 09:00, so that the trip itself
+  // happens around 08:00 like the leaving case.
   const [hour, minute] =
-    travelType === "peak" ? [8, 0] : travelType === "nonpeak" ? [15, 0] : [12, 0];
+    travelType === "peak"
+      ? [arriving ? 9 : 8, 0]
+      : travelType === "nonpeak"
+        ? [15, 0]
+        : [12, 0];
 
   // Work in city-local calendar terms.
   const localNow = new Date(now.toLocaleString("en-US", { timeZone: tz }));

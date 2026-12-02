@@ -18,6 +18,8 @@ which areas would give you a short commute.
 - Travel time from 10 minutes to 2 hours, updates instantly as you drag
 - Three schedules: weekday rush hour, weekday afternoon, weekend and holidays
 - Walking pace (relaxed, normal, brisk) affects the whole journey
+- Leaving from a place or getting to it, and a walking only mode
+- Compare two places: the map shows where both are within the time limit
 - Metro, train, tram and trunk bus lines in their operators' colours, with stops named
 - Optional grocery shop and gym overlays, dimmed when out of reach
 - Reachable area shown in km², light and dark mode, shareable links
@@ -59,12 +61,19 @@ are scaled by 0.75 to approximate real streets, and the walk out from a stop
 is capped at 30 minutes. The walking range around the starting point itself
 counts too.
 
-Each circle is drawn onto a 150 m grid, and the outline of the covered cells
-becomes the shape on the map (marching squares). The km² figure is the total
-area of covered cells.
+Each circle is drawn onto a 150 m grid, and every cell keeps the shortest time
+it can be reached in. The shape on the map is the outline of that grid at your
+travel time (marching squares), split into bands: 15 minutes each up to an
+hour, 30 minutes beyond that, each in its own colour. The km²
+figure is the total area of cells within your travel time.
+
+When comparing two places, each gets its own query, and both are drawn onto
+one shared grid. Every cell keeps the longer of its two times, so the shape is
+the area within your travel time of both places. Ground that only one of them
+reaches is shown in grey.
 
 Dragging the time slider never re-queries the server. The first answer
-already covers the full 120 minutes, so each new shape is recomputed
+already covers the full 120 minutes, so each new shape is redrawn
 instantly in the browser.
 
 ### Overlays

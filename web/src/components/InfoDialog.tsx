@@ -58,9 +58,18 @@ export default function InfoDialog({ open, onClose }: Props) {
 
         <h3>The controls</h3>
         <p>
-          The slider sets travel time, 10 minutes to 2 hours. Travel type picks the
-          departure, since there is more service at rush hour than on a Sunday.
-          Walking pace applies to the walk to and from stops.
+          The slider sets travel time, 10 minutes to 2 hours. The shading is split
+          into bands by colour, so you can tell what is 15 minutes away from what is
+          45. "Leaving from" shows where you can get to from the starting point, and
+          "Getting there" shows where you can travel from to arrive there. The time
+          of day matters, since there is more service at rush hour than on a Sunday.
+          Walking pace applies to the walk to and from stops, and "Walk only" leaves
+          out public transport altogether.
+        </p>
+        <p>
+          You can also compare two places, for example two workplaces. The map then
+          shows only the areas within your travel time of both, and greys out the
+          parts that only one of them reaches.
         </p>
         <p>
           Metro and commuter train lines are shown by default, with stop names
@@ -74,8 +83,11 @@ export default function InfoDialog({ open, onClose }: Props) {
         <p>
           Each search asks a routing server to plan journeys against the current
           timetables, departing a normal Tuesday at 08:00 or 15:00, or a Sunday at
-          noon (holidays mostly run a Sunday schedule). It's a planning estimate, so
-          live delays are not included.
+          noon (holidays mostly run a Sunday schedule). With "Getting there" the
+          journeys arrive at those times instead, or by 09:00 for rush hour. It's a
+          planning estimate, so live delays are not included. Walking distances are
+          straight lines shortened to allow for streets, so they can be a little
+          generous near water or railway tracks.
         </p>
 
         <h3>About</h3>

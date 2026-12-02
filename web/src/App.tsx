@@ -1,31 +1,100 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import MapView from "./components/MapView";
-import Controls from "./components/Controls";
 import InfoDialog from "./components/InfoDialog";
-import { oneToAll, reverseGeocode } from "./lib/motis";
-import { computeIsochrone } from "./lib/isochrone";
+import SearchBox from "./components/SearchBox";
+import Sheet from "./components/Sheet";
+import { HeaderRow, Settings, Summary, type PanelProps } from "./components/Panel";
+import { Glyph, type GlyphName } from "./components/ui";
+import { reverseGeocode } from "./lib/motis";
+import { buildTimeField, isochroneAt, type FieldPlace } from "./lib/isochrone";
+import { useReach } from "./lib/useReach";
 import { readUrlState, writeUrlState } from "./lib/url";
 import { getCity, nearestCity } from "./lib/cities";
 import { initialTheme, persistTheme, type Theme } from "./lib/theme";
 import { loadPlaces, placesGeojson, type Place } from "./lib/places";
 import { loadTransit, transitGeojson } from "./lib/transit";
-import type { LatLng, ReachableStop, TravelTypeId, WalkSpeedId } from "./lib/types";
-import { WALK_SPEEDS } from "./lib/types";
-import type { OneToAllResult } from "./lib/motis";
+import type {
+  DirectionId,
+  LatLng,
+  TravelModeId,
+  TravelTypeId,
+  WalkSpeedId,
+} from "./lib/types";
+import { MAX_MINUTES, WALK_SPEEDS, formatMinutes } from "./lib/types";
 
-// In-memory cache: toggling travel type or walking pace back and forth
-// shouldn't refetch. Keyed by origin + parameters, capped to the most
-// recent entries.
-const resultCache = new Map<string, OneToAllResult>();
-const CACHE_MAX = 30;
+const PHONE_QUERY = "(max-width: 640px)";
+/** Width of the desktop panel plus its margins, kept in step with styles.css. */
+const DESKTOP_PANEL_PX = 380 + 16 * 2;
+
+function usePhoneLayout(): boolean {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE_QUERY).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY);
+    const onChange = () => setPhone(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return phone;
+}
+
+function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+  return online;
+}
+
+/**
+ * The name shown for a place: its own name when it was picked from search
+ * (passed through `known`), otherwise the nearest address or stop.
+ */
+function usePlaceLabel(place: LatLng | null, known: { current: string | null }): string | null {
+  const [label, setLabel] = useState<string | null>(null);
+  useEffect(() => {
+    if (!place) {
+      setLabel(null);
+      return;
+    }
+    if (known.current) {
+      setLabel(known.current);
+      known.current = null;
+      return;
+    }
+    setLabel(`${place.lat.toFixed(4)}, ${place.lng.toFixed(4)}`);
+    const ctrl = new AbortController();
+    reverseGeocode(place, ctrl.signal)
+      .then((name) => name && setLabel(name))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [place, known]);
+  return place ? label : null;
+}
 
 export default function App() {
   const initial = useMemo(readUrlState, []);
   const [cityId, setCityId] = useState(initial.cityId);
-  const [origin, setOrigin] = useState<LatLng | null>(initial.origin);
+  // A first visit opens on the city centre with the shading already showing,
+  // so the map explains itself before anything is touched. A shared link keeps
+  // its own starting point.
+  const [origin, setOrigin] = useState<LatLng | null>(() => {
+    if (initial.origin) return initial.origin;
+    if (new URLSearchParams(window.location.search).has("t")) return null;
+    const c = getCity(initial.cityId);
+    return { lat: c.center[1], lng: c.center[0] };
+  });
   const [minutes, setMinutes] = useState(initial.minutes);
   const [walkSpeed, setWalkSpeed] = useState<WalkSpeedId>(initial.walkSpeed);
   const [travelType, setTravelType] = useState<TravelTypeId>(initial.travelType);
+  const [mode, setMode] = useState<TravelModeId>(initial.mode);
+  const [direction, setDirection] = useState<DirectionId>(initial.direction);
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [infoOpen, setInfoOpen] = useState(false);
   const [showGrocery, setShowGrocery] = useState(initial.showGrocery);
@@ -38,12 +107,22 @@ export default function App() {
   const [transit, setTransit] = useState<GeoJSON.FeatureCollection | null>(null);
   const [transitError, setTransitError] = useState(false);
 
-  const [stops, setStops] = useState<ReachableStop[] | null>(null);
-  const [originLabel, setOriginLabel] = useState<string | null>(null);
-  const [budget, setBudget] = useState<number>(120); // server-accepted max minutes
-  const [loading, setLoading] = useState(false);
+  // Comparing two places: the second search box is open (even before a second
+  // place is chosen), and the map shows where both are within the limit.
+  const [origin2, setOrigin2] = useState<LatLng | null>(initial.origin2);
+  const [comparing, setComparing] = useState(!!initial.origin2);
+  // Which pin a tap on the map moves when comparing. Set by focusing a box.
+  const [activePin, setActivePin] = useState<1 | 2>(2);
   const [error, setError] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
+  // Set when a search result is picked, so its own name is shown rather than
+  // whatever the reverse lookup finds nearest.
+  const knownLabel = useRef<string | null>(null);
+  const knownLabel2 = useRef<string | null>(null);
+  const [focusToken, setFocusToken] = useState(0);
+  const phone = usePhoneLayout();
+  const online = useOnline();
+  const [peekPx, setPeekPx] = useState(170);
 
   const city = getCity(cityId);
 
@@ -54,51 +133,19 @@ export default function App() {
     document.title = `how far, how fast · ${city.label}, travel time visualised`;
   }, [city.label]);
 
-  // Fetch one-to-all whenever origin / travel type / walk speed change.
-  // The time slider does NOT refetch, it re-thresholds in memory.
+  // One routing query per place. Walking only needs no timetable, so nothing
+  // is fetched for it.
+  const walking = mode === "walk";
+  const second = comparing ? origin2 : null;
+  const reach1 = useReach(origin, travelType, walkSpeed, direction, city.tz, !walking, retryToken);
+  const reach2 = useReach(second, travelType, walkSpeed, direction, city.tz, !walking, retryToken);
+  const loading = reach1.loading || reach2.loading;
+  const routeError = reach1.error ?? reach2.error;
+  // Both places share one time limit, so the slider stops at the lower cap.
+  const budget = second ? Math.min(reach1.budget, reach2.budget) : reach1.budget;
   useEffect(() => {
-    // Abort before the early return, so clearing the starting point also stops
-    // an in-flight request. Without this its .then still fired and repopulated
-    // stops for an origin that no longer existed.
-    abortRef.current?.abort();
-    if (!origin) return;
-
-    const key = `${origin.lat},${origin.lng}|${travelType}|${walkSpeed}|${city.tz}`;
-    const cached = resultCache.get(key);
-    if (cached) {
-      // Re-insert so the map's iteration order really is least-recent-first.
-      resultCache.delete(key);
-      resultCache.set(key, cached);
-      setStops(cached.stops);
-      setBudget(cached.budgetMinutes);
-      setMinutes((m) => Math.min(m, cached.budgetMinutes));
-      setLoading(false);
-      setError(null);
-      return;
-    }
-
-    const ctrl = new AbortController();
-    abortRef.current = ctrl;
-    setLoading(true);
-    setError(null);
-    oneToAll(origin, travelType, walkSpeed, city.tz, ctrl.signal)
-      .then((r) => {
-        resultCache.set(key, r);
-        if (resultCache.size > CACHE_MAX) {
-          resultCache.delete(resultCache.keys().next().value!);
-        }
-        setStops(r.stops);
-        setBudget(r.budgetMinutes);
-        setMinutes((m) => Math.min(m, r.budgetMinutes));
-        setLoading(false);
-      })
-      .catch((e) => {
-        if (ctrl.signal.aborted) return;
-        setError(e.message ?? "Routing failed");
-        setLoading(false);
-      });
-    return () => ctrl.abort();
-  }, [origin, travelType, walkSpeed, city.tz]);
+    if (!walking) setMinutes((m) => Math.min(m, budget));
+  }, [budget, walking]);
 
   useEffect(() => {
     // Debounced because dragging the slider fires this on every step, and
@@ -106,9 +153,12 @@ export default function App() {
     const id = window.setTimeout(() => {
       writeUrlState({
         origin,
+        origin2: second,
         minutes,
         walkSpeed,
         travelType,
+        mode,
+        direction,
         cityId,
         showGrocery,
         showGym,
@@ -120,9 +170,12 @@ export default function App() {
     return () => window.clearTimeout(id);
   }, [
     origin,
+    second,
     minutes,
     walkSpeed,
     travelType,
+    mode,
+    direction,
     cityId,
     showGrocery,
     showGym,
@@ -179,24 +232,36 @@ export default function App() {
   }, [wantPlaces, cityId]);
 
   // Show which point was picked (closest address/stop name).
-  useEffect(() => {
-    if (!origin) {
-      setOriginLabel(null);
-      return;
-    }
-    const fallback = `${origin.lat.toFixed(4)}, ${origin.lng.toFixed(4)}`;
-    setOriginLabel(fallback);
-    const ctrl = new AbortController();
-    reverseGeocode(origin, ctrl.signal)
-      .then((name) => name && setOriginLabel(name))
-      .catch(() => {});
-    return () => ctrl.abort();
-  }, [origin]);
+  const originLabel = usePlaceLabel(origin, knownLabel);
+  const originLabel2 = usePlaceLabel(second, knownLabel2);
 
-  const iso = useMemo(() => {
-    if (!origin || !stops) return null;
-    return computeIsochrone(origin, stops, minutes, WALK_SPEEDS[walkSpeed].ms);
-  }, [origin, stops, minutes, walkSpeed]);
+  // The heavy part, once per routing response. Walking only is the same
+  // calculation with no stops. Two places share one grid, and nothing is
+  // drawn until both answers are in.
+  const maxMinutes = walking ? MAX_MINUTES : budget;
+  const stops1 = reach1.stops;
+  const stops2 = reach2.stops;
+  const field = useMemo(() => {
+    if (!origin) return null;
+    const places: FieldPlace[] = [];
+    if (walking) {
+      places.push({ origin, stops: [] });
+      if (second) places.push({ origin: second, stops: [] });
+      return buildTimeField(places, MAX_MINUTES, WALK_SPEEDS[walkSpeed].ms);
+    }
+    if (!stops1 || (second && !stops2)) return null;
+    places.push({ origin, stops: stops1 });
+    if (second && stops2) places.push({ origin: second, stops: stops2 });
+    return buildTimeField(places, budget, WALK_SPEEDS[walkSpeed].ms);
+  }, [origin, second, stops1, stops2, budget, walkSpeed, walking]);
+
+  // The light part, on every slider step. Deferred, so the slider itself never
+  // waits on the map.
+  const shownMinutes = useDeferredValue(minutes);
+  const iso = useMemo(
+    () => (field ? isochroneAt(field, shownMinutes) : null),
+    [field, shownMinutes]
+  );
 
   // Re-classified whenever the reachable area changes. A grid lookup per
   // place, so a slider drag costs far less here than the isochrone itself.
@@ -210,20 +275,68 @@ export default function App() {
   }, [wantPlaces, places, showGrocery, showGym, iso]);
 
   // Picking a point anywhere adopts the nearest city (label, timezone,
-  // search bias follow the pin), without moving the camera.
+  // search bias follow the pin), without moving the camera. The second place
+  // follows the first one's city.
   const pickOrigin = useCallback((p: LatLng) => {
     setOrigin(p);
-    // Drop the previous point's reachable stops. Kept, they were re-centred on
-    // the new pin and drew a wrong shape until the fetch landed.
-    setStops(null);
+    setError(null);
     setCityId(nearestCity(p.lat, p.lng).id);
   }, []);
 
-  const clearOrigin = useCallback(() => {
-    setOrigin(null);
-    setStops(null);
+  const pickSecond = useCallback((p: LatLng) => {
+    setOrigin2(p);
     setError(null);
   }, []);
+
+  // A tap on the map moves whichever pin is active.
+  const pickOnMap = useCallback(
+    (p: LatLng) => (comparing && activePin === 2 ? pickSecond(p) : pickOrigin(p)),
+    [comparing, activePin, pickOrigin, pickSecond]
+  );
+
+  // From search or your location: the camera glides to it (or, comparing,
+  // fits both places).
+  const pickAndFocus = useCallback(
+    (p: LatLng, name?: string) => {
+      knownLabel.current = name ?? null;
+      pickOrigin(p);
+      setFocusToken((t) => t + 1);
+    },
+    [pickOrigin]
+  );
+
+  const pickSecondAndFocus = useCallback(
+    (p: LatLng, name?: string) => {
+      knownLabel2.current = name ?? null;
+      pickSecond(p);
+      setFocusToken((t) => t + 1);
+    },
+    [pickSecond]
+  );
+
+  const startCompare = useCallback(() => {
+    setComparing(true);
+    setActivePin(2);
+  }, []);
+
+  const endCompare = useCallback(() => {
+    setComparing(false);
+    setOrigin2(null);
+    setActivePin(2);
+  }, []);
+
+  // Clearing the first place while comparing keeps the second, which becomes
+  // the only place.
+  const clearOrigin = useCallback(() => {
+    setError(null);
+    if (comparing && second) {
+      knownLabel.current = originLabel2;
+      setOrigin(second);
+    } else {
+      setOrigin(null);
+    }
+    endCompare();
+  }, [comparing, second, originLabel2, endCompare]);
 
   const useMyLocation = useCallback(() => {
     if (!navigator.geolocation) {
@@ -231,23 +344,125 @@ export default function App() {
       return;
     }
     navigator.geolocation.getCurrentPosition(
-      (p) => pickOrigin({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      (p) => pickAndFocus({ lat: p.coords.latitude, lng: p.coords.longitude }),
       () => setError("Couldn't get your location. You can tap the map instead."),
       { enableHighAccuracy: true, timeout: 10000 }
     );
-  }, [pickOrigin]);
+  }, [pickAndFocus]);
 
   // Deliberate switch via the dropdown: clear the origin and fly the map over.
   const [flyToken, setFlyToken] = useState(0);
   const switchCity = useCallback((id: string) => {
     setCityId(id);
-    setOrigin(null); // old origin is meaningless in the new city
-    setStops(null);
+    setOrigin(null); // old places are meaningless in the new city
     setError(null);
+    endCompare();
     setFlyToken((t) => t + 1);
-  }, []);
+  }, [endCompare]);
 
   const closeInfo = useCallback(() => setInfoOpen(false), []);
+
+  const panel: PanelProps = {
+    city,
+    theme,
+    minutes,
+    maxMinutes,
+    walkSpeed,
+    travelType,
+    mode,
+    direction,
+    loading,
+    originLabel: origin ? originLabel : null,
+    comparing,
+    secondLabel: originLabel2,
+    onCompare: startCompare,
+    bandEdges: iso?.edges ?? null,
+    reachableStopCount: iso?.reachableStopCount ?? null,
+    areaKm2: iso?.areaKm2 ?? null,
+    showGrocery,
+    showGym,
+    showRailway,
+    showTram,
+    showBus,
+    placeCounts: iso && placeLayer ? placeLayer.counts : null,
+    placesError,
+    transitError,
+    onShowGrocery: setShowGrocery,
+    onShowGym: setShowGym,
+    onShowRailway: setShowRailway,
+    onShowTram: setShowTram,
+    onShowBus: setShowBus,
+    onCity: switchCity,
+    onTheme: setTheme,
+    onInfo: () => setInfoOpen(true),
+    onMinutes: setMinutes,
+    onWalkSpeed: setWalkSpeed,
+    onTravelType: setTravelType,
+    onMode: setMode,
+    onDirection: setDirection,
+  };
+
+  const bias = { lat: city.center[1], lng: city.center[0] };
+  const search = (
+    <SearchBox
+      cityId={city.id}
+      cityLabel={city.label}
+      bias={bias}
+      originLabel={origin ? originLabel : null}
+      floating={phone}
+      pin={comparing ? 1 : undefined}
+      active={comparing && activePin === 1}
+      onFocus={() => setActivePin(1)}
+      onPick={(lat, lng, name) => pickAndFocus({ lat, lng }, name)}
+      onClear={clearOrigin}
+      onLocate={useMyLocation}
+    />
+  );
+  const search2 = comparing && (
+    <SearchBox
+      cityId={city.id}
+      cityLabel={city.label}
+      bias={bias}
+      originLabel={originLabel2}
+      floating={phone}
+      pin={2}
+      active={activePin === 2}
+      emptyHint="Add a second place, e.g. a work address"
+      clearLabel="Stop comparing"
+      alwaysClear
+      onFocus={() => setActivePin(2)}
+      onPick={(lat, lng, name) => pickSecondAndFocus({ lat, lng }, name)}
+      onClear={endCompare}
+    />
+  );
+
+  // At most one message over the map at a time, the most useful one first.
+  let notice: { icon: GlyphName; text: string; action?: [string, () => void] } | null = null;
+  if (!online) {
+    notice = { icon: "offline", text: "You're offline. The map shows the last result." };
+  } else if (error) {
+    notice = { icon: "alert", text: error };
+  } else if (routeError) {
+    notice = {
+      icon: "alert",
+      text: routeError,
+      action: ["Try again", () => setRetryToken((t) => t + 1)],
+    };
+  } else if (iso && second && !iso.overlap && !loading) {
+    notice = {
+      icon: "alert",
+      text: `Nowhere fits both within ${formatMinutes(shownMinutes)}. Try a longer time.`,
+    };
+  }
+
+  // The second search box adds a row to the phone's top bar.
+  const topPx = phone ? (comparing ? 128 : 72) : 0;
+  useEffect(() => {
+    document.body.classList.toggle("comparing", comparing);
+  }, [comparing]);
+  const padding = phone
+    ? { top: topPx, bottom: peekPx, left: 0, right: 0 }
+    : { top: 0, bottom: 0, left: DESKTOP_PANEL_PX, right: 0 };
 
   return (
     <>
@@ -256,49 +471,54 @@ export default function App() {
         theme={theme}
         flyToken={flyToken}
         origin={origin}
+        origin2={second}
+        focusToken={focusToken}
+        padding={padding}
         isochrone={iso?.geojson ?? null}
         places={placeLayer?.data ?? null}
         transit={transitLayer}
-        onPickOrigin={pickOrigin}
+        onPickOrigin={pickOnMap}
       />
-      <Controls
-        city={city}
-        theme={theme}
-        minutes={minutes}
-        maxMinutes={budget}
-        walkSpeed={walkSpeed}
-        travelType={travelType}
-        loading={loading}
-        error={error}
-        reachableStopCount={iso?.reachableStopCount ?? null}
-        areaKm2={iso?.areaKm2 ?? null}
-        originLabel={originLabel}
-        showGrocery={showGrocery}
-        showGym={showGym}
-        showRailway={showRailway}
-        showTram={showTram}
-        showBus={showBus}
-        placeCounts={iso && placeLayer ? placeLayer.counts : null}
-        placesError={placesError}
-        transitError={transitError}
-        onShowGrocery={setShowGrocery}
-        onShowGym={setShowGym}
-        onShowRailway={setShowRailway}
-        onShowTram={setShowTram}
-        onShowBus={setShowBus}
-        onClearOrigin={clearOrigin}
-        onUseMyLocation={useMyLocation}
-        onCity={switchCity}
-        onTheme={setTheme}
-        onInfo={() => setInfoOpen(true)}
-        onMinutes={setMinutes}
-        onWalkSpeed={setWalkSpeed}
-        onTravelType={setTravelType}
-        onPickPlace={(lat, lng) => pickOrigin({ lat, lng })}
-      />
-      {!origin && !infoOpen && (
-        <div className="empty-hint">
-          Tap the map or search to choose a starting point.
+      {phone ? (
+        <>
+          <div className="topbar">
+            {search}
+            {search2}
+          </div>
+          <Sheet
+            onPeekHeight={setPeekPx}
+            header={
+              <>
+                <HeaderRow {...panel} />
+                <Summary {...panel} showFrom={false} />
+              </>
+            }
+          >
+            <p className="tagline">{city.label}, travel time visualised.</p>
+            <Settings {...panel} />
+          </Sheet>
+        </>
+      ) : (
+        <aside className="panel" aria-label="Map settings">
+          <HeaderRow {...panel} />
+          <p className="tagline">{city.label}, travel time visualised.</p>
+          <div className="searches">
+            {search}
+            {search2}
+          </div>
+          <Summary {...panel} showFrom />
+          <Settings {...panel} />
+        </aside>
+      )}
+      {notice && (
+        <div className={`notice${phone ? " phone" : ""}`} role="status">
+          <Glyph name={notice.icon} size={18} />
+          <span>{notice.text}</span>
+          {notice.action && (
+            <button type="button" onClick={notice.action[1]}>
+              {notice.action[0]}
+            </button>
+          )}
         </div>
       )}
       <InfoDialog open={infoOpen} onClose={closeInfo} />

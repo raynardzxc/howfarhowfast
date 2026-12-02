@@ -1,4 +1,4 @@
-import type { LatLng, ReachableStop, TravelTypeId, WalkSpeedId } from "./types";
+import type { DirectionId, LatLng, ReachableStop, TravelTypeId, WalkSpeedId } from "./types";
 import { MAX_MINUTES, WALK_SPEEDS } from "./types";
 import { representativeDeparture } from "./times";
 
@@ -29,7 +29,10 @@ export interface OneToAllResult {
 }
 
 /**
- * Fetch travel times from one origin to all reachable stops.
+ * Fetch travel times from one place to all reachable stops, or with
+ * direction "arrive", from every stop that can reach the place in time
+ * (MOTIS arriveBy). Durations are door-to-stop either way, so the shape is
+ * built the same way.
  * Queries the largest budget the server accepts so the time slider can
  * re-threshold locally without refetching.
  */
@@ -37,6 +40,7 @@ export async function oneToAll(
   origin: LatLng,
   travelType: TravelTypeId,
   walkSpeed: WalkSpeedId,
+  direction: DirectionId,
   tz: string,
   signal?: AbortSignal
 ): Promise<OneToAllResult> {
@@ -44,7 +48,8 @@ export async function oneToAll(
   for (const budget of BUDGETS) {
     const params = new URLSearchParams({
       one: `${origin.lat},${origin.lng}`,
-      time: representativeDeparture(travelType, tz),
+      time: representativeDeparture(travelType, tz, direction === "arrive"),
+      arriveBy: String(direction === "arrive"),
       maxTravelTime: String(budget),
       pedestrianSpeed: String(WALK_SPEEDS[walkSpeed].ms),
     });

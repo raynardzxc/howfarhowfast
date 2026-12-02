@@ -1,5 +1,8 @@
 export type WalkSpeedId = "slow" | "avg" | "fast";
 export type TravelTypeId = "peak" | "nonpeak" | "weekend";
+export type TravelModeId = "transit" | "walk";
+/** leave: the area you can reach from the place; arrive: where you can get to it from */
+export type DirectionId = "leave" | "arrive";
 
 export interface LatLng {
   lat: number;
@@ -14,24 +17,56 @@ export interface ReachableStop {
   duration: number;
 }
 
-export const WALK_SPEEDS: Record<WalkSpeedId, { label: string; ms: number }> = {
-  slow: { label: "Relaxed · 3.6 km/h", ms: 1.0 },
-  avg: { label: "Normal · 5.0 km/h", ms: 1.4 },
-  fast: { label: "Brisk · 6.1 km/h", ms: 1.7 },
+/** `short` names the segment button, `hint` is the line under it. */
+export const WALK_SPEEDS: Record<WalkSpeedId, { short: string; hint: string; ms: number }> = {
+  slow: { short: "Relaxed", hint: "About 3.6 km/h", ms: 1.0 },
+  avg: { short: "Normal", hint: "About 5.0 km/h", ms: 1.4 },
+  fast: { short: "Brisk", hint: "About 6.1 km/h", ms: 1.7 },
 };
 
-export const TRAVEL_TYPES: Record<TravelTypeId, { label: string }> = {
-  peak: { label: "Weekday rush hour · Tue 08:00" },
-  nonpeak: { label: "Weekday afternoon · Tue 15:00" },
-  weekend: { label: "Weekend & holidays · Sun 12:00" },
+export const TRAVEL_TYPES: Record<
+  TravelTypeId,
+  { short: string; hint: Record<DirectionId, string> }
+> = {
+  peak: {
+    short: "Rush hour",
+    hint: {
+      leave: "Leaving on a Tuesday at 08:00",
+      arrive: "Arriving by 09:00 on a Tuesday",
+    },
+  },
+  nonpeak: {
+    short: "Afternoon",
+    hint: {
+      leave: "Leaving on a Tuesday at 15:00",
+      arrive: "Arriving by 15:00 on a Tuesday",
+    },
+  },
+  weekend: {
+    short: "Weekend",
+    hint: {
+      leave: "Leaving on a Sunday at 12:00, the timetable most holidays use",
+      arrive: "Arriving by 12:00 on a Sunday, the timetable most holidays use",
+    },
+  },
 };
 
-/** "45 min" / "1 h" / "1 h 30" */
+export const TRAVEL_MODES: Record<TravelModeId, { short: string }> = {
+  transit: { short: "Transit + walk" },
+  walk: { short: "Walk only" },
+};
+
+export const DIRECTIONS: Record<DirectionId, { short: string }> = {
+  leave: { short: "Leaving from" },
+  arrive: { short: "Getting there" },
+};
+
+/** "45 min" / "1 h" / "1 h 30 min" */
 export function formatMinutes(m: number): string {
   if (m < 60) return `${m} min`;
   const h = Math.floor(m / 60);
   const rest = m % 60;
-  return rest === 0 ? `${h} h` : `${h} h ${rest}`;
+  return rest === 0 ? `${h} h` : `${h} h ${rest} min`;
 }
 
 /** Slider stops: 10..120 minutes in 5-minute steps. */
