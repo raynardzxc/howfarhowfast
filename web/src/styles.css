@@ -527,6 +527,9 @@ input[type="range"]::-moz-range-thumb {
 .dialog h3 { margin: 20px 0 6px; font-size: 15px; font-weight: 700; }
 .dialog p { margin: 0 0 6px; font-size: 14px; line-height: 1.6; color: var(--ink-soft); }
 .dialog a { color: var(--accent); font-weight: 600; }
+.dialog ul { margin: 0 0 6px; padding-left: 18px; font-size: 14px; line-height: 1.6; color: var(--ink-soft); }
+.dialog li { margin-bottom: 4px; }
+.dialog li strong { color: var(--ink); font-weight: 700; }
 .dialog .fine-print { font-size: 12px; }
 .dialog-close {
   position: absolute;

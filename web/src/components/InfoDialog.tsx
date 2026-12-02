@@ -44,58 +44,72 @@ export default function InfoDialog({ open, onClose }: Props) {
         <h2 id="info-title">how far, how fast</h2>
         <p>
           Pick a starting point and a travel time. The map shows everything you can
-          reach within that time using public transport and walking. Currently
-          {" "}{cityList()}.
+          reach in that time by public transport and walking. Available for{" "}
+          {cityList()}.
         </p>
 
         <h3>What it's for</h3>
         <p>
-          I built it for apartment hunting: set the starting point to an apartment's
-          address and see if work is within 30 minutes. Start from your office instead
-          and you get the areas with a short commute. Every view has its own link, to
-          save or to send to someone.
+          Start from a flat you're looking at to check whether work is within 30
+          minutes, or start from work to find areas with a short commute. Every view
+          has its own link, so you can save it or send it to someone.
         </p>
 
         <h3>The controls</h3>
-        <p>
-          The slider sets travel time, 10 minutes to 2 hours. The shading is split
-          into bands by colour, so you can tell what is 15 minutes away from what is
-          45. "Leaving from" shows where you can get to from the starting point, and
-          "Getting there" shows where you can travel from to arrive there. The time
-          of day matters, since there is more service at rush hour than on a Sunday.
-          Walking pace applies to the walk to and from stops, and "Walk only" leaves
-          out public transport altogether.
-        </p>
-        <p>
-          You can also compare two places, for example two workplaces. The map then
-          shows only the areas within your travel time of both, and greys out the
-          parts that only one of them reaches.
-        </p>
-        <p>
-          Metro and commuter train lines are shown by default, with stop names
-          appearing as you zoom in. Trams and trunk buses have their own toggles.
-          Grocery shops and gyms can be switched on as well, and the ones you can reach
-          in your travel time stand out from the rest. Their locations come from
-          OpenStreetMap, so some will be missing.
-        </p>
+        <ul>
+          <li>
+            <strong>Time limit:</strong> 10 minutes to 2 hours. Each colour band covers
+            15 minutes up to an hour, then 30 minutes.
+          </li>
+          <li>
+            <strong>"Leaving from" or "Getting there":</strong> where you can reach from
+            the place, or where you can travel from to arrive there.
+          </li>
+          <li>
+            <strong>"Rush hour", "Afternoon" or "Weekend":</strong> service is more
+            frequent at rush hour than on a Sunday.
+          </li>
+          <li>
+            <strong>Walking pace:</strong> applies to the walk to and from stops. "Walk
+            only" leaves out public transport.
+          </li>
+          <li>
+            <strong>Compare with another place:</strong> for example, two workplaces. The
+            map shows only the areas within reach of both and greys out what only one
+            of them reaches.
+          </li>
+          <li>
+            <strong>Show on the map:</strong> metro and commuter train lines are on by
+            default, with stop names as you zoom in. Trams, trunk buses, grocery shops
+            and gyms can be switched on, and the shops and gyms within reach stand out
+            from the rest.
+          </li>
+        </ul>
 
         <h3>How it works</h3>
         <p>
-          Each search asks a routing server to plan journeys against the current
-          timetables, departing a normal Tuesday at 08:00 or 15:00, or a Sunday at
-          noon (holidays mostly run a Sunday schedule). With "Getting there" the
-          journeys arrive at those times instead, or by 09:00 for rush hour. It's a
-          planning estimate, so live delays are not included. Walking distances are
-          straight lines shortened to allow for streets, so they can be a little
-          generous near water or railway tracks.
+          Journeys are planned against current timetables, leaving on a normal Tuesday
+          at 08:00 or 15:00, or a Sunday at noon (holidays mostly follow a Sunday
+          schedule). With "Getting there", journeys arrive at those times instead, or
+          by 09:00 for rush hour.
         </p>
+        <p>The result is an estimate:</p>
+        <ul>
+          <li>Live delays are not included.</li>
+          <li>
+            Walking uses straight-line distances shortened to allow for streets, so it
+            can be generous near water or railway tracks.
+          </li>
+          <li>
+            Shop and gym locations come from OpenStreetMap, so some may be missing.
+          </li>
+        </ul>
 
         <h3>About</h3>
         <p>
-          I'm Raynard, a Singaporean living in Stockholm, finishing my master's at the
-          Stockholm School of Economics and working in investments. I made this as a
-          summer project, after apartment hunting made clear how hard it is to tell
-          whether a place is well connected.
+          I'm Raynard, a Singaporean living in Stockholm. I made this as a summer
+          project, after apartment hunting made clear how hard it is to tell whether a
+          place is well connected.
         </p>
         <p>
           Say hi on{" "}
@@ -110,7 +124,7 @@ export default function InfoDialog({ open, onClose }: Props) {
           <a href="mailto:proj.howfarhowfast@gmail.com">email me</a> about the project.
         </p>
         <p>
-          Heavily inspired by the Singapore Travel Time Map (
+          Inspired by the Singapore Travel Time Map (
           <a href="https://www.traveltime.sg/" target="_blank" rel="noreferrer">
             traveltime.sg
           </a>
@@ -122,7 +136,7 @@ export default function InfoDialog({ open, onClose }: Props) {
           >
             GitHub
           </a>
-          ). It is open source under the MIT license, code on{" "}
+          ). Open source under the MIT license, with the code on{" "}
           <a
             href="https://github.com/raynardzxc/howfarhowfast"
             target="_blank"
