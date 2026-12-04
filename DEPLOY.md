@@ -57,11 +57,11 @@ curl -s "https://YOUR_DOMAIN/api/v1/geocode?text=Slussen" | head -c 300
 
 JSON mentioning Slussen means the server is up.
 
-## Frontend on Cloudflare Pages
+## Frontend on Cloudflare
 
-The frontend deploys as a Cloudflare Worker serving static assets (Workers
-Builds, the current git-connected build system; the older standalone Pages
-build system still works too if you use that instead).
+The frontend is a static site, deployed as a Cloudflare Worker that serves
+static assets (Workers Builds). Any static host works too: `npm run build` in
+`web/` puts the site in `web/dist/`.
 
 1. Set `VITE_MOTIS_URL` in `web/.env.production` to `https://YOUR_DOMAIN`.
 2. dash.cloudflare.com, then Workers & Pages, Create, Connect to Git, pick
@@ -81,13 +81,33 @@ build system still works too if you use that instead).
 To test the production build locally first: `cd web && npm run preview`, which
 builds and then serves it through wrangler.
 
-## Running it for another region
+## Adding a region
 
-- Server: add the region's GTFS feed as a dataset in the config section of
-  `deploy/setup-server.sh` (and `spike/setup.sh` for Option B), and its OSM
-  download/clip in `deploy/refresh-data.sh` (follow the existing SL/HSL
-  pattern).
-- Frontend: add a city entry in `web/src/lib/cities.ts`.
+Each region needs a GTFS feed (timetables) and an OSM extract (streets). MOTIS
+takes several GTFS feeds but only one OSM file, so the extracts are merged.
+
+On the server side, edit both `deploy/` and `spike/` (follow the existing
+Stockholm and Helsinki lines):
+
+1. **Download the GTFS feed**: in `deploy/refresh-data.sh` (`fetch_zip`) and
+   `spike/setup.sh`.
+2. **Load it**: add a dataset under `timetable: datasets:` in the config
+   written by `deploy/setup-server.sh` and `spike/setup.sh`.
+3. **Download and clip OSM**: fetch the country file from
+   [Geofabrik](https://download.geofabrik.de), clip it to the region with
+   `osmium extract -b WEST,SOUTH,EAST,NORTH`, and add the result to the
+   `osmium merge` line, in both scripts. Use a box that covers the whole
+   transit network, not just the city centre, or outer stations lose their
+   streets.
+4. Re-run the import (`deploy/refresh-data.sh`, or Option B's steps 2 and 3).
+
+On the frontend:
+
+5. Add an entry to `web/src/lib/cities.ts` (id, name, centre, zoom, timezone).
+6. Optional: build the overlay files with the scripts in `tools/` (commands in
+   `README.md`).
+7. Credit the new data source in `README.md` and `web/src/components/InfoDialog.tsx`
+   if its license asks for attribution.
 
 ## Local development
 

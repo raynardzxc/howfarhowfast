@@ -20,6 +20,9 @@ chmod +x setup.sh test_queries.sh
 The server listens on http://localhost:8080. The MOTIS debug UI is served
 there too and is useful for checking routes by hand.
 
+With it running, `npm run dev` in `../web` uses it automatically (the dev
+server forwards `/api` requests to port 8080).
+
 ## What the validation showed
 
 - One-to-all at a 120-minute budget answers in 30 to 40 ms.

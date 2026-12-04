@@ -50,7 +50,9 @@ against a fixed, typical departure:
 | Weekend and holidays | next Sunday 12:00           |
 
 Sunday stands in for public holidays as well, since holiday service generally
-follows the Sunday schedule.
+follows the Sunday schedule. With "Getting there", journeys arrive at these
+times instead (by 09:00 for rush hour), so the map shows where you can travel
+from to reach the place on time.
 
 ### Drawing the shape
 
@@ -59,7 +61,8 @@ walking distance at your chosen pace. A stop reached in 20 minutes on a 45
 minute budget leaves 25 minutes of walking around it. Straight-line distances
 are scaled by 0.75 to approximate real streets, and the walk out from a stop
 is capped at 30 minutes. The walking range around the starting point itself
-counts too.
+counts too. In walk only mode there is no query at all: the shape is just that
+walking range.
 
 Each circle is drawn onto a 150 m grid, and every cell keeps the shortest time
 it can be reached in. The shape on the map is the outline of that grid at your
@@ -98,7 +101,7 @@ Both overlays are built from data the routing server already uses, the GTFS
 feeds and the OSM extracts, and ship with the app as one file per city. To
 regenerate:
 
-```
+```sh
 python3 tools/extract-transit.py spike/sl.zip stockholm web/public/data/transit-stockholm.json
 python3 tools/extract-transit.py spike/hsl.zip helsinki web/public/data/transit-helsinki.json
 pip install osmium
@@ -122,25 +125,27 @@ current between updates.
 
 ## Repository layout
 
-- `web/` is the app (Vite + React + TypeScript + MapLibre). See `web/README.md`.
-- `deploy/` sets up the production routing server: MOTIS, HTTPS via Caddy,
-  and the scheduled data refresh. See `DEPLOY.md`.
-- `spike/` is the same routing stack for local development.
-- `tools/` holds one-off data preparation scripts.
+| Folder    | What it is                                                        | Docs              |
+| --------- | ----------------------------------------------------------------- | ----------------- |
+| `web/`    | The app (Vite + React + TypeScript + MapLibre)                    | `web/README.md`   |
+| `deploy/` | Production routing server: MOTIS, HTTPS via Caddy, data refresh   | `DEPLOY.md`       |
+| `spike/`  | The same routing stack, run on your own machine for development   | `spike/README.md` |
+| `tools/`  | Scripts that build the overlay data files                         | "Overlays" above  |
 
-## Production setup
+## Running it yourself
 
-- Frontend: static site on Cloudflare Workers
-- Routing: our own [MOTIS](https://github.com/motis-project/motis) server on
-  a small cloud VM (`deploy/`)
-- Tiles: [OpenFreeMap](https://openfreemap.org)
+- **Work on the app:** see `web/README.md`. You can develop against a routing
+  server on your own machine (`spike/`) or against any running server.
+- **Run your own routing server:** see `DEPLOY.md`.
 
-See `DEPLOY.md` for the full setup.
+The live site runs the frontend on Cloudflare Workers, a MOTIS server on a
+small Linux machine, and map tiles from [OpenFreeMap](https://openfreemap.org).
 
 ## Future work
 
 - More cities. The frontend needs one entry in `web/src/lib/cities.ts`; the
-  routing server needs that region's GTFS feed and OSM extract.
+  routing server needs that region's GTFS feed and OSM extract. `DEPLOY.md`
+  lists every step.
 
 ## Data & attribution
 
